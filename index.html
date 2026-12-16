@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>國際金融與台股走勢互動看板</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+  body { background-color: #f0f4f8; color: #1e293b; padding: 20px; }
+  .header { max-width: 1400px; margin: 0 auto 20px auto; display: flex; justify-content: space-between; align-items: center; background: #ffffff; padding: 16px 24px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); border-left: 6px solid #1d4ed8; }
+  .header h1 { font-size: 22px; color: #0f172a; font-weight: 700; }
+  .header .meta { font-size: 13px; color: #475569; margin-top: 4px; }
+  .grid-container { max-width: 1400px; margin: 0 auto; display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; }
+  .card { background: linear-gradient(180deg, #dce8f5 0%, #e8f1fa 100%); border: 1px solid #b6cde4; border-radius: 8px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); position: relative; }
+  .card.full-width { grid-column: span 2; }
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .card-title { font-size: 17px; font-weight: 700; color: #0f172a; text-align: center; flex: 1; }
+  .btn-group { display: flex; gap: 6px; }
+  .btn-toggle { padding: 4px 10px; font-size: 12px; border: 1px solid #94a3b8; background: #ffffff; color: #334155; border-radius: 4px; cursor: pointer; font-weight: 600; transition: all 0.15s; }
+  .btn-toggle.active { background: #1e3a8a; color: #ffffff; border-color: #1e3a8a; }
+  .canvas-wrap { position: relative; width: 100%; background: linear-gradient(180deg, #eef7ee 0%, #f7fbf7 100%); border: 1px solid #cbd5e1; border-radius: 4px; }
+  canvas { display: block; width: 100%; height: 290px; cursor: crosshair; }
+  .card-footer { font-size: 12px; color: #475569; text-align: right; margin-top: 6px; }
+  .legend { display: flex; justify-content: center; gap: 24px; margin-top: 8px; font-size: 13px; font-weight: 600; }
+  .legend-item { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  .legend-line { width: 22px; height: 3px; border-radius: 2px; }
+  .tooltip { position: fixed; pointer-events: none; background: rgba(15, 23, 42, 0.92); color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 12px; line-height: 1.5; z-index: 999; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+  .export-section { max-width: 1400px; margin: 28px auto 12px auto; text-align: center; }
+  .btn-export { background-color: #15803d; color: #ffffff; border: none; padding: 12px 28px; font-size: 15px; font-weight: 700; border-radius: 8px; cursor: pointer; box-shadow: 0 3px 8px rgba(21, 128, 61, 0.25); transition: background 0.2s; display: inline-flex; align-items: center; gap: 8px; }
+  .btn-export:hover { background-color: #166534; }
+  @media (max-width: 900px) { .grid-container { grid-template-columns: 1fr; } .card.full-width { grid-column: span 1; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>國際金融與台股走勢互動看板</h1>
+    <div class="meta">資料基準：民國 115 年 11 月（2026 年 11 月）｜ 資產發展處 規劃課</div>
+  </div>
+</div>
+
+<div class="grid-container">
+  <!-- 1. 115年經濟成長率 -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">115年經濟成長率預測（%）</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="chartGDP"></canvas>
+    </div>
+    <div class="card-footer">資料來源：IMF（美國、歐洲）、主計總處（台灣）</div>
+  </div>
+
+  <!-- 2. 消費者物價指數 CPI -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">消費者物價指數年增率 CPI（%）</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="chartCPI"></canvas>
+    </div>
+    <div class="legend" id="legendCPI"></div>
+  </div>
+
+  <!-- 3. 政策利率走勢 -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">美歐台政策利率走勢（%）</div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="chartRate"></canvas>
+    </div>
+    <div class="legend" id="legendRate"></div>
+  </div>
+
+  <!-- 4. 近3年臺幣兌美元匯率 -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">近3年臺幣兌美元匯率走勢圖（元）</div>
+      <div class="btn-group">
+        <button class="btn-toggle active" id="btnFX3Y" onclick="setRangeFX('3Y')">11212~11511</button>
+        <button class="btn-toggle" id="btnFX1Y" onclick="setRangeFX('1Y')">近1年</button>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="chartFX"></canvas>
+    </div>
+    <div class="card-footer">資料來源：中央銀行新臺幣對美元銀行間收盤匯率月資料</div>
+  </div>
+
+  <!-- 5. 近3年臺灣加權指數 -->
+  <div class="card full-width">
+    <div class="card-header">
+      <div class="card-title">近3年臺灣加權指數走勢圖（點）</div>
+      <div class="btn-group">
+        <button class="btn-toggle active" id="btnTW3Y" onclick="setRangeTW('3Y')">11212~11511</button>
+        <button class="btn-toggle" id="btnTW1Y" onclick="setRangeTW('1Y')">近1年</button>
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="chartTW"></canvas>
+    </div>
+    <div class="card-footer">資料來源：臺灣證券交易所（TAIEX 月收盤指數）</div>
+  </div>
+</div>
+
+<div class="export-section">
+  <button class="btn-export" onclick="exportToExcel()">📥 匯出完整數據 Excel 檔（.xls）</button>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script>
+const gdpData = [
+  { label: '美國', value: 2.30, source: 'IMF (10月預估)' },
+  { label: '歐洲', value: 1.10, source: 'IMF (10月預估歐元區)' },
+  { label: '台灣', value: 13.28, source: '主計總處 (11月最新預測)' }
+];
+
+const cpiLabels = ['114/12', '115/1', '115/2', '115/3', '115/4', '115/5', '115/6', '115/7', '115/8', '115/9', '115/10', '115/11'];
+const cpiSeries = [
+  { name: '美國CPI(%)', color: '#2b6cb0', data: [2.70, 2.40, 2.40, 3.30, 3.80, 4.20, 3.50, 3.40, 3.40, 3.70, null, 3.70], visible: true },
+  { name: '歐元區CPI(%)', color: '#c53030', data: [2.00, 1.70, 1.90, 2.60, 3.00, 3.20, 2.80, 2.90, 3.20, 3.80, 4.00, 3.70], visible: true },
+  { name: '台灣CPI(%)', color: '#6b46c1', data: [1.31, 0.69, 1.75, 1.22, 1.74, 2.20, 2.60, 2.54, 2.04, 2.73, 2.33, 2.53], visible: true }
+];
+
+const rateLabels = ['114/12', '115/1', '115/2', '115/3', '115/4', '115/5', '115/6', '115/7', '115/8', '115/9', '115/10', '115/11'];
+const rateSeries = [
+  { name: 'FED利率(%)', color: '#2b6cb0', data: [3.75, 3.75, 3.75, 3.75, 3.75, 3.75, 3.75, 3.75, 3.75, 4.00, 4.00, 4.00], visible: true },
+  { name: '歐洲利率(%)', color: '#c53030', data: [2.00, 2.00, 2.00, 2.00, 2.00, 2.00, 2.25, 2.25, 2.25, 2.50, 2.50, 2.50], visible: true },
+  { name: '台灣利率(%)', color: '#6b46c1', data: [2.00, 2.00, 2.00, 2.00, 2.00, 2.00, 2.00, 2.00, 2.00, 2.00, 2.00, 2.00], visible: true }
+];
+
+const fxAll = [
+  { ym: '11212', val: 30.735, note: '起點' }, { ym: '11301', val: 31.301, note: '' }, { ym: '11302', val: 31.577, note: '' },
+  { ym: '11303', val: 31.990, note: '' }, { ym: '11304', val: 32.542, note: '' }, { ym: '11305', val: 32.420, note: '' },
+  { ym: '11306', val: 32.450, note: '' }, { ym: '11307', val: 32.836, note: '' }, { ym: '11308', val: 31.940, note: '' },
+  { ym: '11309', val: 31.651, note: '' }, { ym: '11310', val: 32.031, note: '' }, { ym: '11311', val: 32.457, note: '' },
+  { ym: '11312', val: 32.781, note: '' }, { ym: '11401', val: 32.682, note: '' }, { ym: '11402', val: 32.820, note: '' },
+  { ym: '11403', val: 33.182, note: '近3年高點' }, { ym: '11404', val: 32.017, note: '' }, { ym: '11405', val: 29.929, note: '' },
+  { ym: '11406', val: 29.902, note: '近3年低點' }, { ym: '11407', val: 29.916, note: '' }, { ym: '11408', val: 30.605, note: '' },
+  { ym: '11409', val: 30.469, note: '' }, { ym: '11410', val: 30.749, note: '' }, { ym: '11411', val: 31.408, note: '' },
+  { ym: '11412', val: 31.438, note: '' }, { ym: '11501', val: 31.468, note: '' }, { ym: '11502', val: 31.251, note: '' },
+  { ym: '11503', val: 31.980, note: '' }, { ym: '11504', val: 31.648, note: '' }, { ym: '11505', val: 31.384, note: '' },
+  { ym: '11506', val: 31.837, note: '' }, { ym: '11507', val: 32.292, note: '' }, { ym: '11508', val: 31.666, note: '' },
+  { ym: '11509', val: 31.852, note: '' }, { ym: '11510', val: 32.478, note: '' }, { ym: '11511', val: 32.946, note: '最新收盤' }
+];
+
+const twAll = [
+  { ym: '11212', val: 17930, note: '起點' }, { ym: '11301', val: 17889, note: '波段低點' }, { ym: '11302', val: 18966, note: '' },
+  { ym: '11303', val: 20294, note: '' }, { ym: '11304', val: 20396, note: '' }, { ym: '11305', val: 21174, note: '' },
+  { ym: '11306', val: 23032, note: '階段高點' }, { ym: '11307', val: 22199, note: '' }, { ym: '11308', val: 22268, note: '' },
+  { ym: '11309', val: 22224, note: '' }, { ym: '11310', val: 22820, note: '' }, { ym: '11311', val: 22262, note: '' },
+  { ym: '11312', val: 23035, note: '' }, { ym: '11401', val: 23525, note: '' }, { ym: '11402', val: 23053, note: '' },
+  { ym: '11403', val: 20695, note: '' }, { ym: '11404', val: 20235, note: '波段低點' }, { ym: '11405', val: 21347, note: '' },
+  { ym: '11406', val: 22256, note: '' }, { ym: '11407', val: 23542, note: '' }, { ym: '11408', val: 24233, note: '' },
+  { ym: '11409', val: 25820, note: '' }, { ym: '11410', val: 28233, note: '' }, { ym: '11411', val: 27626, note: '' },
+  { ym: '11412', val: 28963, note: '' }, { ym: '11501', val: 32063, note: '' }, { ym: '11502', val: 35414, note: '階段高點' },
+  { ym: '11503', val: 31722, note: '階段低點' }, { ym: '11504', val: 38926, note: '' }, { ym: '11505', val: 44732, note: '' },
+  { ym: '11506', val: 46125, note: '階段高點' }, { ym: '11507', val: 43119, note: '' }, { ym: '11508', val: 46128, note: '' },
+  { ym: '11509', val: 47940, note: '月收盤高點' }, { ym: '11510', val: 45211, note: '' }, { ym: '11511', val: 41119, note: '最新收盤' }
+];
+
+let rangeFX = '3Y';
+let rangeTW = '3Y';
+const tooltip = document.getElementById('tooltip');
+
+function setupCanvas(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr;
+  canvas.height = rect.height * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  return { ctx, w: rect.width, h: rect.height };
+}
+
+function drawPillLabel(ctx, text, x, y, color, bg = 'rgba(255,255,255,0.88)') {
+  ctx.font = 'bold 12px "Microsoft JhengHei", sans-serif';
+  const padX = 4;
+  const tw = ctx.measureText(text).width;
+  ctx.fillStyle = bg;
+  ctx.fillRect(x - tw / 2 - padX, y - 12, tw + padX * 2, 16);
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.fillText(text, x, y);
+}
+
+function drawGDP() {
+  const canvas = document.getElementById('chartGDP');
+  const { ctx, w, h } = setupCanvas(canvas);
+  const pad = { top: 32, right: 30, bottom: 36, left: 45 };
+  const cw = w - pad.left - pad.right;
+  const ch = h - pad.top - pad.bottom;
+  const maxVal = 15;
+
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, h - pad.bottom);
+  ctx.lineTo(w - pad.right, h - pad.bottom);
+  ctx.stroke();
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '12px sans-serif';
+  ctx.textAlign = 'right';
+  for (let v = 0; v <= 14; v += 2) {
+    const y = h - pad.bottom - (v / maxVal) * ch;
+    ctx.fillText(v === 0 ? '-' : v, pad.left - 8, y + 4);
+  }
+
+  const barW = Math.min(68, cw / 5.5);
+  const step = cw / gdpData.length;
+  canvas._bars = [];
+
+  gdpData.forEach((d, i) => {
+    const cx = pad.left + step * (i + 0.5);
+    const bh = (d.value / maxVal) * ch;
+    const x = cx - barW / 2;
+    const y = h - pad.bottom - bh;
+
+    ctx.fillStyle = '#0066b3';
+    ctx.fillRect(x, y, barW, bh);
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(d.value.toFixed(2), cx, y - 7);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.font = '13px "Microsoft JhengHei", sans-serif';
+    ctx.fillText(d.label, cx, h - pad.bottom + 20);
+
+    canvas._bars.push({ x, y, w: barW, h: bh, item: d });
+  });
+}
+
+function drawMultiLine(canvasId, labels, seriesList, yMin, yMax, yStep, isRate) {
+  const canvas = document.getElementById(canvasId);
+  const { ctx, w, h } = setupCanvas(canvas);
+  const pad = { top: 28, right: 34, bottom: 34, left: 42 };
+  const cw = w - pad.left - pad.right;
+  const ch = h - pad.top - pad.bottom;
+
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, h - pad.bottom);
+  ctx.lineTo(w - pad.right, h - pad.bottom);
+  ctx.stroke();
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'right';
+  for (let v = yMin; v <= yMax + 0.001; v += yStep) {
+    const y = h - pad.bottom - ((v - yMin) / (yMax - yMin)) * ch;
+    ctx.fillText(isRate ? Number(v.toFixed(1)) : v.toFixed(1), pad.left - 7, y + 4);
+  }
+
+  const stepX = cw / (labels.length - 1);
+  ctx.textAlign = 'center';
+  labels.forEach((lbl, i) => {
+    const x = pad.left + i * stepX;
+    ctx.fillStyle = '#1e293b';
+    ctx.fillText(lbl, x, h - pad.bottom + 18);
+  });
+
+  canvas._points = [];
+
+  seriesList.forEach((s, sIdx) => {
+    if (!s.visible) return;
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = isRate ? 2.6 : 2.5;
+    ctx.lineJoin = 'round';
+
+    let prevPt = null;
+    let gapFlag = false;
+
+    s.data.forEach((val, i) => {
+      const x = pad.left + i * stepX;
+      if (val === null || val === undefined) {
+        gapFlag = true;
+        return;
+      }
+      const offsetY = isRate && sIdx === 2 && val === 2.0 ? 1.5 : 0;
+      const y = h - pad.bottom - ((val - yMin) / (yMax - yMin)) * ch + offsetY;
+
+      if (prevPt) {
+        ctx.beginPath();
+        ctx.setLineDash(gapFlag ? [4, 4] : []);
+        ctx.moveTo(prevPt.x, prevPt.y);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      prevPt = { x, y };
+
+      canvas._points.push({ x, y, label: labels[i], name: s.name, val, color: s.color });
+
+      if (i === labels.length - 2 || i === labels.length - 1) {
+        let lblY = y - 8;
+        if (!isRate && sIdx === 0 && i === labels.length - 1) lblY = y - 14;
+        if (!isRate && sIdx === 1 && i === labels.length - 1) lblY = y + 16;
+        if (isRate && sIdx === 2) lblY = y + 16;
+        const txt = isRate ? Number(val.toFixed(2)).toString() : val.toFixed(2);
+        drawPillLabel(ctx, txt, x, lblY, s.color, 'rgba(238,247,238,0.85)');
+      }
+    });
+  });
+}
+
+function drawSingleTrend(canvasId, dataArr, yMin, yMax, yStep, unitText, decimals) {
+  const canvas = document.getElementById(canvasId);
+  const { ctx, w, h } = setupCanvas(canvas);
+  const pad = { top: 34, right: 32, bottom: 34, left: 54 };
+  const cw = w - pad.left - pad.right;
+  const ch = h - pad.top - pad.bottom;
+
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '12px "Microsoft JhengHei", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(unitText, 12, pad.top - 10);
+
+  ctx.strokeStyle = '#64748b';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(pad.left, pad.top);
+  ctx.lineTo(pad.left, h - pad.bottom);
+  ctx.lineTo(w - pad.right, h - pad.bottom);
+  ctx.stroke();
+
+  ctx.fillStyle = '#334155';
+  ctx.font = '11px sans-serif';
+  ctx.textAlign = 'right';
+  for (let v = yMin; v <= yMax + 0.001; v += yStep) {
+    const y = h - pad.bottom - ((v - yMin) / (yMax - yMin)) * ch;
+    ctx.fillText(Math.round(v).toString(), pad.left - 8, y + 4);
+  }
+
+  const stepX = cw / (dataArr.length - 1);
+  let maxIdx = 0, minIdx = 0;
+  dataArr.forEach((d, i) => {
+    if (d.val > dataArr[maxIdx].val) maxIdx = i;
+    if (d.val < dataArr[minIdx].val) minIdx = i;
+  });
+
+  ctx.textAlign = 'center';
+  dataArr.forEach((d, i) => {
+    const x = pad.left + i * stepX;
+    if (i % 6 === 0) {
+      ctx.fillStyle = '#1e293b';
+      ctx.fillText(d.ym, x, h - pad.bottom + 18);
+    }
+  });
+
+  ctx.strokeStyle = '#1e3a8a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  canvas._points = [];
+
+  dataArr.forEach((d, i) => {
+    const x = pad.left + i * stepX;
+    const y = h - pad.bottom - ((d.val - yMin) / (yMax - yMin)) * ch;
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+    canvas._points.push({ x, y, ym: d.ym, val: d.val, note: d.note });
+  });
+  ctx.stroke();
+
+  const lastIdx = dataArr.length - 1;
+  const prevIdx = dataArr.length - 2;
+  const labelIndices = new Set([0, maxIdx, minIdx, prevIdx, lastIdx]);
+
+  dataArr.forEach((d, i) => {
+    const x = pad.left + i * stepX;
+    const y = h - pad.bottom - ((d.val - yMin) / (yMax - yMin)) * ch;
+
+    ctx.fillStyle = '#1e3a8a';
+    ctx.beginPath();
+    ctx.arc(x, y, 3, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (labelIndices.has(i)) {
+      const txt = decimals > 0 ? d.val.toFixed(decimals) : d.val.toLocaleString();
+      let lx = x;
+      let ly = y - 10;
+
+      if (i === 0) {
+        lx = x + 16;
+        ly = y - 12;
+      } else if (i === minIdx && i !== 0 && i !== lastIdx) {
+        ly = y + 20;
+      } else if (i === prevIdx) {
+        lx = x - 16;
+        ly = y - 12;
+      } else if (i === lastIdx) {
+        lx = x - 4;
+        ly = y - 12;
+      }
+
+      drawPillLabel(ctx, txt, lx, ly, '#0f172a', 'rgba(238,247,238,0.88)');
+    }
+  });
+}
+
+function buildLegend(containerId, seriesList, redrawFn) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = '';
+  seriesList.forEach(s => {
+    const item = document.createElement('div');
+    item.className = 'legend-item';
+    item.style.opacity = s.visible ? '1' : '0.4';
+    item.innerHTML = `<span class="legend-line" style="background:${s.color}"></span><span>${s.name}</span>`;
+    item.onclick = () => {
+      s.visible = !s.visible;
+      buildLegend(containerId, seriesList, redrawFn);
+      redrawFn();
+    };
+    el.appendChild(item);
+  });
+}
+
+function setRangeFX(mode) {
+  rangeFX = mode;
+  document.getElementById('btnFX3Y').classList.toggle('active', mode === '3Y');
+  document.getElementById('btnFX1Y').classList.toggle('active', mode === '1Y');
+  renderFX();
+}
+
+function setRangeTW(mode) {
+  rangeTW = mode;
+  document.getElementById('btnTW3Y').classList.toggle('active', mode === '3Y');
+  document.getElementById('btnTW1Y').classList.toggle('active', mode === '1Y');
+  renderTW();
+}
+
+function renderCPI() {
+  drawMultiLine('chartCPI', cpiLabels, cpiSeries, 0.0, 5.0, 1.0, false);
+}
+
+function renderRate() {
+  drawMultiLine('chartRate', rateLabels, rateSeries, 0.0, 6.0, 0.5, true);
+}
+
+function renderFX() {
+  const slice = rangeFX === '1Y' ? fxAll.slice(-13) : fxAll;
+  drawSingleTrend('chartFX', slice, 29, 34, 1, '(元)', 3);
+}
+
+function renderTW() {
+  const slice = rangeTW === '1Y' ? twAll.slice(-13) : twAll;
+  drawSingleTrend('chartTW', slice, 15000, 50000, 5000, '(點)', 0);
+}
+
+function renderAll() {
+  drawGDP();
+  renderCPI();
+  renderRate();
+  renderFX();
+  renderTW();
+}
+
+function bindHover() {
+  document.querySelectorAll('canvas').forEach(canvas => {
+    canvas.addEventListener('mousemove', e => {
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+
+      if (canvas._bars) {
+        const hit = canvas._bars.find(b => mx >= b.x && mx <= b.x + b.w && my >= b.y && my <= b.y + b.h);
+        if (hit) {
+          tooltip.style.display = 'block';
+          tooltip.style.left = (e.clientX + 12) + 'px';
+          tooltip.style.top = (e.clientY + 12) + 'px';
+          tooltip.innerHTML = `<strong>${hit.item.label}</strong><br>115年經濟成長率：<b>${hit.item.value.toFixed(2)}%</b><br>來源：${hit.item.source}`;
+          return;
+        }
+      }
+
+      if (canvas._points) {
+        let best = null, minDist = 18;
+        canvas._points.forEach(p => {
+          const dist = Math.hypot(mx - p.x, my - p.y);
+          if (dist < minDist) { minDist = dist; best = p; }
+        });
+        if (best) {
+          tooltip.style.display = 'block';
+          tooltip.style.left = (e.clientX + 12) + 'px';
+          tooltip.style.top = (e.clientY + 12) + 'px';
+          if (best.name) {
+            tooltip.innerHTML = `<strong>${best.label} ｜ ${best.name}</strong><br>數值：<b>${best.val}%</b>`;
+          } else {
+            const valStr = canvas.id === 'chartFX' ? `${best.val.toFixed(3)} 元` : `${best.val.toLocaleString()} 點`;
+            const noteStr = best.note ? `<br>備註：${best.note}` : '';
+            tooltip.innerHTML = `<strong>民國 ${best.ym}</strong><br>收盤：<b>${valStr}</b>${noteStr}`;
+          }
+          return;
+        }
+      }
+      tooltip.style.display = 'none';
+    });
+    canvas.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
+  });
+}
+
+function exportToExcel() {
+  let rows = [];
+  rows.push(['115年經濟成長率預測 (%)', '', '']);
+  rows.push(['', '', '']);
+  rows.push(['國家/地區', '115年經濟成長率(%)', '資料來源']);
+  gdpData.forEach(d => rows.push([d.label, d.value, d.source]));
+  rows.push(['', '', '']);
+  rows.push(['資料來源：IMF（美國、歐洲）、主計總處（台灣）；註：主計總處11月最新預測上修為13.28%', '', '']);
+
+  rows.push(['消費者物價指數年增率 CPI (114/12 ~ 115/11)', '', '', '']);
+  rows.push(['', '', '', '']);
+  rows.push(['民國年月', '美國CPI(%)', '歐元區CPI(%)', '台灣CPI(%)']);
+  cpiLabels.forEach((lbl, i) => {
+    rows.push([lbl, cpiSeries[0].data[i] ?? '', cpiSeries[1].data[i] ?? '', cpiSeries[2].data[i] ?? '']);
+  });
+  rows.push(['', '', '', '']);
+  rows.push(['註1：美國115/10因政府停擺未公布CPI年增率；115/11為3.70%。', '', '', '']);
+  rows.push(['註2：歐元區115/11為3.70%；台灣115/11為2.53%。', '', '', '']);
+
+  rows.push(['美歐台政策利率走勢 (114/12 ~ 115/11)', '', '', '']);
+  rows.push(['', '', '', '']);
+  rows.push(['民國年月', 'FED利率(%)', '歐洲利率(%)', '台灣利率(%)']);
+  rateLabels.forEach((lbl, i) => {
+    rows.push([lbl, rateSeries[0].data[i], rateSeries[1].data[i], rateSeries[2].data[i]]);
+  });
+  rows.push(['', '', '', '']);
+  rows.push(['註：FED利率為目標區間3.75%~4.00%上緣；歐洲利率為ECB存款機制利率；台灣利率為央行重貼現率。', '', '', '']);
+
+  rows.push(['近3年臺幣兌美元匯率走勢圖 (11212 ~ 11511)', '', '']);
+  rows.push(['', '', '']);
+  rows.push(['民國年月', '臺幣兌美元匯率(元)', '關鍵波段備註']);
+  fxAll.forEach(d => rows.push([d.ym, d.val, d.note]));
+  rows.push(['', '', '']);
+  rows.push(['資料來源：中央銀行新臺幣對美元銀行間收盤匯率月資料', '', '']);
+
+  rows.push(['近3年臺灣加權指數走勢圖 (11212 ~ 11511)', '', '']);
+  rows.push(['', '', '']);
+  rows.push(['民國年月', '加權指數收盤(點)', '關鍵波段備註']);
+  twAll.forEach(d => rows.push([d.ym, d.val, d.note]));
+  rows.push(['', '', '']);
+  rows.push(['資料來源：臺灣證券交易所（TAIEX 月收盤指數）', '', '']);
+
+  let tableHtml = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="UTF-8"></head><body><table border="1">';
+  rows.forEach(r => {
+    tableHtml += '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>';
+  });
+  tableHtml += '</table></body></html>';
+
+  const blob = new Blob([tableHtml], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = '國際金融與台股走勢數據報表.xls';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+buildLegend('legendCPI', cpiSeries, renderCPI);
+buildLegend('legendRate', rateSeries, renderRate);
+renderAll();
+bindHover();
+window.addEventListener('resize', renderAll);
+</script>
+</body>
+</html>
